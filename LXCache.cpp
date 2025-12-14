@@ -64,6 +64,19 @@ void LXCache::updateLRU(unsigned long set, unsigned long way) {
 }
 
 
+unsigned long LXCache::evictLRU(unsigned long set, unsigned& way) {
+    unsigned long tagToEvict = 0;
+
+    for (way = 0 ; way < m_assoc ; ++way) {
+        if (LRU[set][way] == MIN_LRU) {
+            tagToEvict = ways[way]->getTag(set);
+            ways[way]->invalidate(set);
+            return tagToEvict;
+        }
+    }
+}
+
+
 bool LXCache::read(unsigned long address) {
     unsigned long set = (createMask(m_tagStartingBit) & address) >> m_setStartingBit;
     unsigned long tag = address >> m_tagStartingBit;
@@ -81,6 +94,22 @@ bool LXCache::read(unsigned long address) {
 }
 
 
-void LXCache::insert(unsigned long address) {
-    
+unsigned long LXCache::insert(unsigned long address) {
+    unsigned long set = (createMask(m_tagStartingBit) & address) >> m_setStartingBit;
+    unsigned long tag = address >> m_tagStartingBit;
+
+    for (int way = 0 ; way < m_assoc ; ++way) {
+        if (!(ways[way]->isValid(set)) || (ways[way]->getTag(set) == tag)) {
+            ways[way]->insert(set, tag);
+            this->updateLRU(set, way);
+            return;
+        }
+    }
+
+    unsigned LRUway;
+    unsigned long tagToEvict = this->evictLRU(set, LRUway);
+    ways[LRUway]->insert(set, tag);
+    this->updateLRU(set, LRUway);
+
+    return tagToEvict; // THIS IS INCORRECT BECAUSE L1 TAGS AREN'T EQUAL TO L2 TAGS. 
 }

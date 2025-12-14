@@ -1,6 +1,8 @@
 
 #include "way.hpp"
 
+#define MIN_LRU 1
+
 class LXCache {
     unsigned m_size, m_assoc, m_cyc, m_bSize, m_tagsSize;
     unsigned m_setStartingBit, m_tagStartingBit;
@@ -25,7 +27,9 @@ public:
     */
     void updateLRU(unsigned long set, unsigned long way);
 
+    unsigned long evictLRU(unsigned long set, unsigned& way);
+
     bool read(unsigned long address);
 
-    void insert(unsigned long address);
+    unsigned long insert(unsigned long address);
 };

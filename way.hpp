@@ -2,15 +2,6 @@
 #include <vector>
 #include "calculations.hpp"
 
-class Block {
-    unsigned long minAddr;
-    unsigned long maxAddr;
-
-    Block() : 
-        minAddr(0),
-        maxAddr(0)
-    {}
-};
 
 struct Tag {
     unsigned long tag;
@@ -18,17 +9,13 @@ struct Tag {
     bool dirty;
 
     Tag(unsigned long t = 0);
-    bool isValid() const;
     void insert(unsigned long tag);
 };
 
 
 class Way {
-    unsigned setStartingBit;
-    unsigned tagStartingBit;
     unsigned tagsSize;
     std::vector<Tag> tags;
-    std::vector<Block> storage;
 
 public:
     /* 
@@ -52,7 +39,17 @@ public:
     bool read(unsigned long set, unsigned long tag);
 
     /*
-    @param 
+    @param set The set bits of the address to insert
+    @param tag The tag bits of the address to insert
+    @returns The tag of the block that needs to be evicted. If no eviction is necessary, will return the same tag as the parameter.
     */
-    Block insert(unsigned long address);
+    unsigned long insert(unsigned long set, unsigned long tag);
+
+    bool isValid(unsigned long set);
+
+    void invalidate(unsigned long set);
+
+    bool isDirty(unsigned long set);
+
+    unsigned long getTag(unsigned long set);
 };
