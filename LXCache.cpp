@@ -126,7 +126,7 @@ int LXCache::find(unsigned long address) {
 }
 
 
-unsigned long LXCache::insert(unsigned long address) {
+Tag LXCache::insert(unsigned long address) {
     //unsigned long offset = createMask(0, m_setStartingBit - 1) & address;
 
     unsigned long set = m_setMask & address;
@@ -134,18 +134,20 @@ unsigned long LXCache::insert(unsigned long address) {
     unsigned long tag = m_tagMask & address;
 
     for (unsigned way = 0 ; way < m_assoc ; ++way) { // first find an empty spot (or a way that already contains this tag)
-        if (!(ways[way]->isValid(index)) || (ways[way]->getTag(index) == tag)) {
-            ways[way]->insert(index, tag);
+        if (!(ways[way]->isValid(index)) || (ways[way]->getTag(index) == tag)) {    // No eviction can occur in this case
             this->updateLRU(index, way);
-            return address;
+            Tag insertedTag = ways[way]->insert(index, tag);
+            insertedTag.tag = address;
+            return insertedTag;
         }
     }
 
-    // Will reach here if we need to evict the LRU block
+    // Must evict LRU block
     unsigned LRUway = findLRUway(index);
+    Tag evictedLRUtag = ways[LRUway]->insert(index, tag);
     this->updateLRU(index, LRUway);
-    unsigned long evictedTag = ways[LRUway]->insert(index, tag);
-    return (evictedTag | set);
+    evictedLRUtag.tag = (evictedLRUtag.tag | set);
+    return evictedLRUtag;
 }
 
 

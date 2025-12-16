@@ -13,17 +13,17 @@ bool Way::find(unsigned long index, unsigned long tag) {
 }
 
 
-unsigned long Way::insert(unsigned long index, unsigned long tag) {
+Tag Way::insert(unsigned long index, unsigned long tag) {
     if (!(tags[index].valid)) {   // tags[index] is empty
         tags[index].insert(tag);
-        return tag;
+        return tags[index];
     }
 
     if (tags[index].tag == tag) {   // tags[index] already contains the correct data
-        return tag;
+        return tags[index];
     }
 
-    unsigned long tagToEvict = tags[index].tag;
+    Tag tagToEvict = tags[index];   // tags[index] is occupied, so it needs to be evicted
     tags[index].insert(tag);
     return tagToEvict;
 }

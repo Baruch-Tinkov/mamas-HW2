@@ -1,10 +1,14 @@
 
 #include <vector>
 
+/*
+@brief Tag struct that contains the following information:
+@param tag The tag bits of the block.
+@param valid Boolean that holds true if this block holds data, and false if it holds garbage.
+@param dirty Boolen that holds true if this block was modified by a write operation.
+*/
 struct Tag {
     unsigned long tag;
-    //unsigned long minOffset;    // The offset of the lowest address in the block
-    //unsigned long maxOffset;    // The offset of the highest address in the block
     bool valid; // true if holds data, false if holds garbage
     bool dirty;
 
@@ -15,10 +19,7 @@ struct Tag {
     {}
 
     /*
-    @brief Adds the tag to the tags array and handles block insertion logic based on the offset.
-    @param offset Offset bits of the address to add
     @param tag Tag bits of the address to add
-    @param bSize Block size in Bytes
     */
     void insert(unsigned long tag) {
         this->tag = tag;
@@ -49,14 +50,13 @@ public:
     bool find(unsigned long index, unsigned long tag);
 
     /*
-    @brief Inserts an address based on its set and tag to the tags array.
-    This method checks if tag already exists in set and will not cause duplicates.
-    @param offset The offset bits of the address to insert
+    @brief Inserts an address based on its index (normalized set bits) and tag to the tags array.
+    This method checks if tag already exists in set and doesn't allow duplicates. Don't forget to update LRU.
     @param index The normalized set bits of the address to insert
     @param tag The tag bits of the address to insert
-    @returns tag of the block that was evicted. If no eviction is necessary, the returned tag value will match the tag variable passed to this method.
+    @returns Tag struct of the block that was evicted. If no eviction occured, Tag::tag will match the tag parameter passed to this method.
     */
-    unsigned long insert(unsigned long index, unsigned long tag);
+    Tag insert(unsigned long index, unsigned long tag);
 
     /*
     @returns true if tags_array[set] holds usable data (and not garabage)

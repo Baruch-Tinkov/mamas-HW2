@@ -35,24 +35,32 @@ void Cache::read(unsigned long address, unsigned& accTime, unsigned& L1AccessCou
     accTime += this->L2Cache.accessTime();
     ++L2AccessCounter;
 
+    Tag evictedBlock;
     way = this->L2Cache.find(address);
 
     if (way >= 0) {  // L1 miss && L2 hit
         this->L2Cache.read(address, way);
-        this->L1Cache.insert(address);
+        evictedBlock = this->L1Cache.insert(address);
+        if ((evictedBlock.tag != address) && evictedBlock.dirty) {   // eviction of a dirty block occured in L1 
+            this->L2Cache.write(evictedBlock.tag, this->L2Cache.find(evictedBlock.tag));
+        }
         return;
     } 
 
     ++L2MissCounter;   // L1 miss && L2 miss
     accTime += this->memCyc;
 
-    unsigned long potentiallyEvictedBlock = this->L2Cache.insert(address);
+    evictedBlock = this->L2Cache.insert(address);
 
-    if (potentiallyEvictedBlock != address) {   // eviction occured in L2
-        this->L1Cache.evict(potentiallyEvictedBlock);
+    if (evictedBlock.tag != address) {   // eviction occured in L2
+        this->L1Cache.evict(evictedBlock.tag);
     }
 
-    this->L1Cache.insert(address);
+    evictedBlock = this->L1Cache.insert(address);
+
+    if ((evictedBlock.tag != address) && evictedBlock.dirty) {   // eviction of a dirty block occured in L2 
+        this->L2Cache.write(evictedBlock.tag, this->L2Cache.find(evictedBlock.tag));
+    }
     return;
 }
 
@@ -110,25 +118,40 @@ void Cache::writeAlloc(unsigned long address, unsigned& accTime, unsigned& L1Acc
     accTime += this->L2Cache.accessTime();
     ++L2AccessCounter;
 
+    Tag evictedBlock;
     way = this->L2Cache.find(address);
 
     if (way >= 0) { // L1 miss && L2 hit
-        L1Cache.insert(address);
+        
+        this->L2Cache.read(address, way);
+        evictedBlock = L1Cache.insert(address); 
+
+        if ((evictedBlock.tag != address) && evictedBlock.dirty) {  // eviction of a dirty block occured in L1
+            way = this->L2Cache.find(evictedBlock.tag);
+            this->L2Cache.write(evictedBlock.tag, way);
+        }
+
         way = this->L1Cache.find(address);
         this->L1Cache.write(address, way);
         return;
     }
 
-    ++L2MissCounter;   // will reach here only if L2 missed as well
+    ++L2MissCounter;   // L1 miss && L2 miss
     accTime += this->memCyc;
 
-    unsigned long potentiallyEvictedBlock = this->L2Cache.insert(address);
+    evictedBlock = this->L2Cache.insert(address);
 
-    if (potentiallyEvictedBlock != address) {   // eviction occured in L2
-        this->L1Cache.evict(potentiallyEvictedBlock);   // also need to evict from L1 due to inclusion
+    if (evictedBlock.tag != address) {   // eviction occured in L2
+        this->L1Cache.evict(evictedBlock.tag);   // also need to evict from L1 due to inclusion
     }
 
-    this->L1Cache.insert(address);
+    evictedBlock = this->L1Cache.insert(address);
+
+    if ((evictedBlock.tag != address) && evictedBlock.dirty) {  // eviction of a dirty block occured in L1
+        way = this->L2Cache.find(evictedBlock.tag);
+        this->L2Cache.write(evictedBlock.tag, way);
+    }
+
     way = this->L1Cache.find(address);
     this->L1Cache.write(address, way);
 }

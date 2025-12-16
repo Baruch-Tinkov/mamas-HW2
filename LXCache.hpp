@@ -62,9 +62,13 @@ public:
     /*
     @brief Successful insertion updates the LRU.
     @param address Address of the data to add to this cache level.
-    @returns address (same as method variable) if no eviction occured. Otherwise, returns the set+tag bits of the evicted block (offset bits are 0).
+    @returns Modified Tag struct. If no eviction occured, Tag::tag will match the address passed to this method. If an eviction did occur, Tag::tag will contain the tag+set bits of the evicted block.
     */
-    unsigned long insert(unsigned long address);
+    Tag insert(unsigned long address);
 
+    /*
+    @brief Simple method that invalidates a block.
+    @param address Address of the data to invalidate.
+    */
     void evict(unsigned long address);
 };

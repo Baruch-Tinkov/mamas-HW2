@@ -27,6 +27,7 @@ public:
     @return The return values will be stored in accTime, L1Miss and L2Miss.
     */
     void read(unsigned long address, unsigned& accTime, unsigned& L1AccessCounter, unsigned& L1MissCounter, unsigned& L2AccessCounter, unsigned& L2MissCounter);
+    
     /*
     @param address The address to write to.
     @param accTime How long it took to write to the address. Will be modified by this method.
