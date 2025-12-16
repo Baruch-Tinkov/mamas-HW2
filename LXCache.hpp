@@ -2,10 +2,12 @@
 #include "way.hpp"
 
 #define MIN_LRU 1
+#define MAX_BIT 31
 
 class LXCache {
-    unsigned m_size, m_assoc, m_cyc, m_bSize, m_tagsSize;
+    unsigned m_size, m_assoc, m_cyc, m_bSize, m_numOfSets;
     unsigned m_setStartingBit, m_tagStartingBit;
+    unsigned long m_setMask, m_tagMask;
     Way** ways;
 
     /* 
@@ -15,21 +17,54 @@ class LXCache {
     */
     unsigned** LRU; 
 
+    /*
+    @param index The index of the address that was accessed (normalized set bits).
+    @param way The way in which the address was accessed.
+    */
+    void updateLRU(unsigned long index, unsigned way);
+
+    unsigned findLRUway(unsigned long index);
+
+    static unsigned long createMask(unsigned lowBit, unsigned highBit) {
+        unsigned long temp = (1UL << (highBit - lowBit + 1)) - 1;
+        return (temp << lowBit);
+    }
+
 public:
     LXCache(unsigned size, unsigned assoc, unsigned cyc, unsigned bSize);
+
     ~LXCache();
 
     unsigned accessTime() const;
 
     /*
-    @param set The index of the address that was accessed
-    @param way The way in which the address was accessed
+    @brief This method assumes that address exists in the given way, and updates the LRU accordingly. Use the 'find' method to make sure that address exists first.
+    If it does not exist, use the 'insert' method instead.
+    @param address Address to read.
+    @param way The way in address is located.
     */
-    void updateLRU(unsigned long set, unsigned long way);
+    void read(unsigned long address, unsigned way);
 
-    unsigned long evictLRU(unsigned long set, unsigned& way);
+    /*
+    @brief This method assumes that address exists in the given way, and updates the LRU and dirty flag accordingly. Use the 'find' method to make sure that address exists first.
+    If it does not exist, use the 'insert' method instead.
+    @param address Address to write to..
+    @param way The way in address is located.
+    */
+    void write(unsigned long address, unsigned way);
 
-    bool read(unsigned long address);
+    /*
+    @param address Address to find in cache.
+    @returns The way in which the address was found. If the way wasn't found, returns -1.
+    */
+    int find(unsigned long address);
 
+    /*
+    @brief Successful insertion updates the LRU.
+    @param address Address of the data to add to this cache level.
+    @returns address (same as method variable) if no eviction occured. Otherwise, returns the set+tag bits of the evicted block (offset bits are 0).
+    */
     unsigned long insert(unsigned long address);
+
+    void evict(unsigned long address);
 };

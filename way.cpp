@@ -2,56 +2,56 @@
 #include "way.hpp"
 
 
-Tag::Tag(unsigned long t = 0) :
-    tag(t),
-    valid(false),
-    dirty(false)
-{}
-
-
-
-Way::Way(unsigned tagsSize) :
-    tagsSize(tagsSize),
-    tags(tagsSize)
-{}
-
-
-bool Way::read(unsigned long set, unsigned long tag) {
-    if (tags[set].valid && (tags[set].tag == tag)) {
-        return true;
-    }
-    return false;
+Way::Way(unsigned tagssize) :
+    tagsSize(tagssize),
+    tags(tagssize)
+{
+    //std::cout << "Number of sets: " << tagssize << std::endl; //////////////////////////
 }
 
 
-unsigned long Way::insert(unsigned long set, unsigned long tag) {
-    if (!(tags[set].valid)) {
-        tags[set].tag = tag;
-        tags[set].valid = true;
+bool Way::find(unsigned long index, unsigned long tag) {
+    return (tags[index].valid && (tags[index].tag == tag));
+}
+
+
+unsigned long Way::insert(unsigned long index, unsigned long tag) {
+    if (!(tags[index].valid)) {   // tags[index] is empty
+        tags[index].insert(tag);
         return tag;
     }
 
-    if (tags[set].tag == tag) {
+    if (tags[index].tag == tag) {   // tags[index] already contains the correct data
         return tag;
     }
 
-    unsigned long tagToEvict = tags[set].tag;
-    tags[set] = tag;
+    unsigned long tagToEvict = tags[index].tag;
+    tags[index].insert(tag);
     return tagToEvict;
 }
 
-bool Way::isValid(unsigned long set) {
-    return tags[set].valid;
+
+bool Way::isValid(unsigned long index) {
+    return tags[index].valid;
 }
 
-void Way::invalidate(unsigned long set) {
-    tags[set].valid = false;
+
+void Way::invalidate(unsigned long index) {
+    tags[index].dirty = false;
+    tags[index].valid = false;
 }
 
-bool Way::isDirty(unsigned long set) {
-    return tags[set].dirty;
+
+bool Way::isDirty(unsigned long index) {
+    return tags[index].dirty;
 }
 
-unsigned long Way::getTag(unsigned long set) {
-    return tags[set].tag;
+
+void Way::makeDirty(unsigned long index) {
+    tags[index].dirty = true;
+}
+
+
+unsigned long Way::getTag(unsigned long index) {
+    return tags[index].tag;
 }

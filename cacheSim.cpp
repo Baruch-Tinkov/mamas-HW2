@@ -62,21 +62,20 @@ int main(int argc, char **argv) {
 		}
 	}
 
+	Cache* cache = new Cache(L1Size, L1Assoc, L1Cyc, L2Size, L2Assoc, L2Cyc, WrAlloc, MemCyc, BSize);
 
-
-	Cache cache;
-
-	double L1MissRate;
-	double L2MissRate;
-	double avgAccTime;
-
-
+	unsigned L1AccessCounter = 0;
+	unsigned L2AccessCounter = 0;
+	unsigned accTime = 0;
+	unsigned L1MissCounter = 0;
+	unsigned L2MissCounter = 0;
+	unsigned operationsCounter = 0;
 	
 	while (getline(file, line)) {
 
 		stringstream ss(line);
 		string address;
-		char operation = 0; // read (R) or write (W)
+		char operation = 0; // read (r) or write (w)
 		if (!(ss >> operation >> address)) {
 			// Operation appears in an Invalid format
 			cout << "Command Format error" << endl;
@@ -97,15 +96,20 @@ int main(int argc, char **argv) {
 		// DEBUG - remove this line
 		//cout << " (dec) " << num << endl;
 
-		if (operation == 'R') {
-			
-		} else if (operation == 'W') {
-
+		if (operation == 'r') {
+			cache->read(num, accTime, L1AccessCounter, L1MissCounter, L2AccessCounter, L2MissCounter);
+		} else {
+			cache->write(num, accTime, L1AccessCounter, L1MissCounter, L2AccessCounter, L2MissCounter);
 		}
 
+		++operationsCounter;
 	}
 
+	delete cache;
 
+	double L1MissRate = (double)L1MissCounter / (double)L1AccessCounter;
+	double L2MissRate = (double)L2MissCounter / (double)L2AccessCounter;
+	double avgAccTime = (double)accTime / (double)operationsCounter;
 
 	printf("L1miss=%.03f ", L1MissRate);
 	printf("L2miss=%.03f ", L2MissRate);

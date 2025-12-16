@@ -1,45 +1,62 @@
 
 #include "LXCache.hpp"
-#include "calculations.hpp"
+#include <iostream>
+
 
 LXCache::LXCache(unsigned size, unsigned assoc, unsigned cyc, unsigned bSize) :
-    m_size(size),
-    m_assoc(assoc),
+    m_size(0),
+    m_assoc(0),
     m_cyc(cyc),
-    m_bSize(bSize),
-    m_tagsSize(0),
+    m_bSize(0),
+    m_numOfSets(0),
     m_setStartingBit(0),
     m_tagStartingBit(0),
+    m_setMask(0),
+    m_tagMask(0),
     ways(nullptr),
     LRU(nullptr)
 {
-    m_tagsSize = m_size / (m_bSize * m_assoc);
-    m_setStartingBit = log2(m_bSize);
-    m_tagStartingBit = log2(m_tagsSize) + m_setStartingBit;
+    //std::cout << "LXCache c'tor start" << std::endl; ///////////////////////////////
+    m_size = 1U << size;
+    m_assoc = 1U << assoc;
+    m_bSize = 1U << bSize;
+    unsigned m_numOfSetsLog = size - (bSize + assoc);
+
+    //std::cout << "LXCache: m_numOfSetsLog: " << m_numOfSetsLog << std::endl; ///////////////////////////////
+
+    m_numOfSets = 1U << m_numOfSetsLog;
+
+    //std::cout << "LXCache: m_numOfSets: " << m_numOfSets << std::endl; ///////////////////////////////
+    
+    m_setStartingBit = bSize;
+    m_tagStartingBit = m_numOfSetsLog + m_setStartingBit;
+    m_setMask = createMask(m_setStartingBit, m_tagStartingBit - 1);
+    m_tagMask = createMask(m_tagStartingBit, MAX_BIT);
 
     ways = new Way*[m_assoc];
-    for (int i = 0 ; i < m_assoc ; ++i) {
-        ways[i] = new Way(m_tagsSize);
+    for (unsigned i = 0 ; i < m_assoc ; ++i) {
+        ways[i] = new Way(m_numOfSets);
     }
 
-    LRU = new unsigned*[m_tagsSize];
-    for (int i = 0 ; i < m_tagsSize ; ++i) {
-        LRU[i] = new unsigned(m_assoc);
-        for (int j = 0 ; j < m_assoc ; ++j) {   // Assign random LRU values from 1 to m_assoc
-            unsigned k = 1;
+    LRU = new unsigned*[m_numOfSets];
+    for (unsigned i = 0 ; i < m_numOfSets ; ++i) {
+        LRU[i] = new unsigned[m_assoc];
+        unsigned k = 1;
+        for (unsigned j = 0 ; j < m_assoc ; ++j) {   // Assign random LRU values from 1 to m_assoc
             LRU[i][j] = k++;
         }
     }
+    //std::cout << "LXCache c'tor end" << std::endl; ///////////////////////////////
 }
 
 
 LXCache::~LXCache() {
-    for (int i = 0 ; i < m_assoc ; ++i) {
+    for (unsigned i = 0 ; i < m_assoc ; ++i) {
         delete ways[i];
     }
     delete[] ways;
 
-    for (int i = 0 ; i < m_tagsSize ; ++i) {
+    for (unsigned i = 0 ; i < m_numOfSets ; ++i) {
         delete LRU[i];
     }
     delete[] LRU;
@@ -51,65 +68,96 @@ unsigned LXCache::accessTime() const {
 }
 
 
-void LXCache::updateLRU(unsigned long set, unsigned long way) {
-    unsigned previousPriority = LRU[set][way];
+void LXCache::updateLRU(unsigned long index, unsigned way) {
+    unsigned previousPriority = LRU[index][way];
 
-    for (int i = 0 ; i < m_assoc ; ++i) {
-        if (LRU[set][i] > previousPriority) {
-            --LRU[set][i];
+    for (unsigned i = 0 ; i < m_assoc ; ++i) {
+        if (LRU[index][i] > previousPriority) {
+            --LRU[index][i];
         }
     }
 
-    LRU[set][way] = m_assoc;
+    LRU[index][way] = m_assoc;
 }
 
 
-unsigned long LXCache::evictLRU(unsigned long set, unsigned& way) {
-    unsigned long tagToEvict = 0;
-
+unsigned LXCache::findLRUway(unsigned long index) {
+    unsigned way = 0;
     for (way = 0 ; way < m_assoc ; ++way) {
-        if (LRU[set][way] == MIN_LRU) {
-            tagToEvict = ways[way]->getTag(set);
-            ways[way]->invalidate(set);
-            return tagToEvict;
+        if (LRU[index][way] == MIN_LRU) {
+            return way;
         }
     }
+    return way;
 }
 
 
-bool LXCache::read(unsigned long address) {
-    unsigned long set = (createMask(m_tagStartingBit) & address) >> m_setStartingBit;
-    unsigned long tag = address >> m_tagStartingBit;
+void LXCache::read(unsigned long address, unsigned way) {
+    unsigned long set = m_setMask & address;
+    unsigned long index = set >> m_setStartingBit;
+
+    this->updateLRU(index, way);
+}
+
+
+void LXCache::write(unsigned long address, unsigned way) {
+    unsigned long set = m_setMask & address;
+    unsigned long index = set >> m_setStartingBit;
+
+    this->ways[way]->makeDirty(index);
+    this->updateLRU(index, way);
+}
+
+
+int LXCache::find(unsigned long address) {
+    unsigned long set = m_setMask & address;
+    unsigned long index = set >> m_setStartingBit;
+    unsigned long tag = m_tagMask & address;
 
     bool success = false;
     for (unsigned way = 0 ; way < m_assoc ; ++way) {
-        success = ways[way]->read(set, tag);
+        success = ways[way]->find(index, tag);
         if (success) {
-            this->updateLRU(set, way);
-            break;
+            return way;
         }
     }
 
-    return success;
+    return -1;
 }
 
 
 unsigned long LXCache::insert(unsigned long address) {
-    unsigned long set = (createMask(m_tagStartingBit) & address) >> m_setStartingBit;
-    unsigned long tag = address >> m_tagStartingBit;
+    //unsigned long offset = createMask(0, m_setStartingBit - 1) & address;
 
-    for (int way = 0 ; way < m_assoc ; ++way) {
-        if (!(ways[way]->isValid(set)) || (ways[way]->getTag(set) == tag)) {
-            ways[way]->insert(set, tag);
-            this->updateLRU(set, way);
-            return;
+    unsigned long set = m_setMask & address;
+    unsigned long index = set >> m_setStartingBit;
+    unsigned long tag = m_tagMask & address;
+
+    for (unsigned way = 0 ; way < m_assoc ; ++way) { // first find an empty spot (or a way that already contains this tag)
+        if (!(ways[way]->isValid(index)) || (ways[way]->getTag(index) == tag)) {
+            ways[way]->insert(index, tag);
+            this->updateLRU(index, way);
+            return address;
         }
     }
 
-    unsigned LRUway;
-    unsigned long tagToEvict = this->evictLRU(set, LRUway);
-    ways[LRUway]->insert(set, tag);
-    this->updateLRU(set, LRUway);
+    // Will reach here if we need to evict the LRU block
+    unsigned LRUway = findLRUway(index);
+    this->updateLRU(index, LRUway);
+    unsigned long evictedTag = ways[LRUway]->insert(index, tag);
+    return (evictedTag | set);
+}
 
-    return tagToEvict; // THIS IS INCORRECT BECAUSE L1 TAGS AREN'T EQUAL TO L2 TAGS. 
+
+void LXCache::evict(unsigned long address) {
+    unsigned long set = m_setMask & address;
+    unsigned long index = set >> m_setStartingBit;
+    unsigned long tag = m_tagMask & address;
+
+    for (unsigned way = 0 ; way < m_assoc ; ++way) {
+        if (ways[way]->isValid(index) && (ways[way]->getTag(index) == tag)) {
+            ways[way]->invalidate(index);
+            return;
+        }
+    }
 }

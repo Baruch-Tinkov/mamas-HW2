@@ -1,6 +1,7 @@
 
 #include "cache.hpp"
 
+
 Cache::Cache(   unsigned l1size, unsigned l1assoc, unsigned l1cyc,
                 unsigned l2size, unsigned l2assoc, unsigned l2cyc,
                 unsigned wralloc, unsigned memcyc, unsigned bsize) :
@@ -12,31 +13,122 @@ Cache::Cache(   unsigned l1size, unsigned l1assoc, unsigned l1cyc,
     L2Cyc(l2cyc),
     WrAlloc(wralloc),
     memCyc(memcyc),
-    BSize(bsize)
-
-{
-    L1Cache(),
-    L2Cache()
-}
+    BSize(bsize),
+    L1Cache(l1size, l1assoc, l1cyc, bsize),
+    L2Cache(l2size, l2assoc, l2cyc, bsize)
+{}
 
 
+void Cache::read(unsigned long address, unsigned& accTime, unsigned& L1AccessCounter, unsigned& L1MissCounter, unsigned& L2AccessCounter, unsigned& L2MissCounter) {
 
-void Cache::read(unsigned long address, unsigned& accTime, unsigned& L1Miss, unsigned& L2Miss) {
     accTime += this->L1Cache.accessTime();
-    if (this->L1Cache.read(address)) {
+    ++L1AccessCounter;
+
+    int way = this->L1Cache.find(address);
+
+    if (way >= 0) { // L1 hit
+        this->L1Cache.read(address, way);
         return;
     }
 
-    ++L1Miss;   // will reach here only if L1 missed
-    accTime += this->L2Cache.accessTime();  
-    if (this->L2Cache.read(address)) {  
-        this->L1Cache.insert(address);  // If we got a miss in L1 but a hit in L2
+    ++L1MissCounter;   // will reach here only if L1 missed
+    accTime += this->L2Cache.accessTime();
+    ++L2AccessCounter;
+
+    way = this->L2Cache.find(address);
+
+    if (way >= 0) {  // L1 miss && L2 hit
+        this->L2Cache.read(address, way);
+        this->L1Cache.insert(address);
         return;
     } 
 
-    ++L2Miss;   // will reach here only if L2 missed as well
+    ++L2MissCounter;   // L1 miss && L2 miss
     accTime += this->memCyc;
-    this->L2Cache.insert(address);
+
+    unsigned long potentiallyEvictedBlock = this->L2Cache.insert(address);
+
+    if (potentiallyEvictedBlock != address) {   // eviction occured in L2
+        this->L1Cache.evict(potentiallyEvictedBlock);
+    }
+
     this->L1Cache.insert(address);
     return;
+}
+
+
+void Cache::write(unsigned long address, unsigned& accTime, unsigned& L1AccessCounter, unsigned& L1MissCounter, unsigned& L2AccessCounter, unsigned& L2MissCounter) {
+    if (WrAlloc == WRITE_NO_ALLOC) {
+        Cache::writeNoAlloc(address, accTime, L1AccessCounter, L1MissCounter, L2AccessCounter, L2MissCounter);
+    } else {
+        Cache::writeAlloc(address, accTime, L1AccessCounter, L1MissCounter, L2AccessCounter, L2MissCounter);
+    }
+}
+
+
+void Cache::writeNoAlloc(unsigned long address, unsigned& accTime, unsigned& L1AccessCounter, unsigned& L1MissCounter, unsigned& L2AccessCounter, unsigned& L2MissCounter) {
+    
+    accTime += this->L1Cache.accessTime();
+    ++L1AccessCounter;
+
+    int way = this->L1Cache.find(address);
+
+    if (way >= 0) { // L1 hit
+        this->L1Cache.write(address, way);
+        return;
+    }
+
+    ++L1MissCounter;
+    accTime += this->L2Cache.accessTime();
+    ++L2AccessCounter;
+
+    way = this->L2Cache.find(address);
+
+    if (way >= 0) {  // L1 miss && L2 hit
+        this->L2Cache.write(address, way);
+        return;
+    }
+
+    ++L2MissCounter;   // L1 miss && L2 miss
+    accTime += this->memCyc;
+}
+
+
+void Cache::writeAlloc(unsigned long address, unsigned& accTime, unsigned& L1AccessCounter, unsigned& L1MissCounter, unsigned& L2AccessCounter, unsigned& L2MissCounter) {
+    
+    accTime += this->L1Cache.accessTime();
+    ++L1AccessCounter;
+
+    int way = this->L1Cache.find(address);
+
+    if (way >= 0) { // L1 hit
+        this->L1Cache.write(address, way);
+        return;
+    }
+
+    ++L1MissCounter;
+    accTime += this->L2Cache.accessTime();
+    ++L2AccessCounter;
+
+    way = this->L2Cache.find(address);
+
+    if (way >= 0) { // L1 miss && L2 hit
+        L1Cache.insert(address);
+        way = this->L1Cache.find(address);
+        this->L1Cache.write(address, way);
+        return;
+    }
+
+    ++L2MissCounter;   // will reach here only if L2 missed as well
+    accTime += this->memCyc;
+
+    unsigned long potentiallyEvictedBlock = this->L2Cache.insert(address);
+
+    if (potentiallyEvictedBlock != address) {   // eviction occured in L2
+        this->L1Cache.evict(potentiallyEvictedBlock);   // also need to evict from L1 due to inclusion
+    }
+
+    this->L1Cache.insert(address);
+    way = this->L1Cache.find(address);
+    this->L1Cache.write(address, way);
 }
