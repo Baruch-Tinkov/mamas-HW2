@@ -5,9 +5,7 @@
 Way::Way(unsigned tagssize) :
     tagsSize(tagssize),
     tags(tagssize)
-{
-    //std::cout << "Number of sets: " << tagssize << std::endl; //////////////////////////
-}
+{}
 
 
 bool Way::find(unsigned long index, unsigned long tag) {
